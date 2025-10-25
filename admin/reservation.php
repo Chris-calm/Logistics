@@ -25,12 +25,32 @@ $date_from = isset($_GET['date_from']) ? $_GET['date_from'] : '';
 $date_to = isset($_GET['date_to']) ? $_GET['date_to'] : '';
 $search = isset($_GET['search']) ? $_GET['search'] : '';
 
-// Build SQL query with filters
-$sql = "SELECT t.*, d.name as driver_name, v.plate_no, v.model, v.type as vehicle_type
-        FROM trips t
-        LEFT JOIN drivers d ON t.driver_id = d.driver_id
-        LEFT JOIN vehicles v ON t.vehicle_id = v.vehicle_id
-        WHERE 1=1";
+// Check if employees table exists
+$check_employees_table = $conn->query("SHOW TABLES LIKE 'employees'");
+$has_employees_table = ($check_employees_table && $check_employees_table->num_rows > 0);
+
+// Check if employee_id column exists in trips table
+$check_employee_column = $conn->query("SHOW COLUMNS FROM trips LIKE 'employee_id'");
+$has_employee_column = ($check_employee_column && $check_employee_column->num_rows > 0);
+
+// Build SQL query with filters - include employees table only if both table and column exist
+if ($has_employees_table && $has_employee_column) {
+    $sql = "SELECT t.*, 
+            COALESCE(e.name, d.name) as driver_name,
+            v.plate_no, v.model, v.type as vehicle_type
+            FROM trips t
+            LEFT JOIN employees e ON t.employee_id = e.employee_id
+            LEFT JOIN drivers d ON t.driver_id = d.driver_id
+            LEFT JOIN vehicles v ON t.vehicle_id = v.vehicle_id
+            WHERE 1=1";
+} else {
+    // Fallback to old query without employees table
+    $sql = "SELECT t.*, d.name as driver_name, v.plate_no, v.model, v.type as vehicle_type
+            FROM trips t
+            LEFT JOIN drivers d ON t.driver_id = d.driver_id
+            LEFT JOIN vehicles v ON t.vehicle_id = v.vehicle_id
+            WHERE 1=1";
+}
 
 if ($status_filter !== 'all') {
     $sql .= " AND t.status = '" . $conn->real_escape_string($status_filter) . "'";
@@ -53,6 +73,11 @@ $sql .= " ORDER BY t.trip_date DESC, t.trip_time DESC";
 
 $result = $conn->query($sql);
 
+// Handle query error
+if (!$result) {
+    die("Query failed: " . $conn->error);
+}
+
 // Get statistics
 $stats_sql = "SELECT 
     COUNT(*) as total_trips,
@@ -69,7 +94,7 @@ $stats = $stats_result->fetch_assoc();
 // Default profile pic
 $profile_pic = !empty($_SESSION['profile_pic']) ? 'uploads/' . htmlspecialchars($_SESSION['profile_pic']) : 'img/default-profile.jpg';
 
-$page_title = 'Transportation Log';
+$page_title = 'Fleet & Dispatch - TNVS Logistics';
 ?>
 
 <?php include 'includes/header.php'; ?>
@@ -82,9 +107,9 @@ $page_title = 'Transportation Log';
     <!-- Page Header -->
     <div class="mb-6">
       <h1 class="text-3xl font-bold text-gray-900">
-        <i class="fas fa-clipboard-list text-blue-600"></i> Transportation Log
+        <i class="fas fa-truck text-blue-600"></i> Fleet & Dispatch - TNVS Logistics
       </h1>
-      <p class="text-gray-600 mt-2">Complete history of all transportation trips</p>
+      <p class="text-gray-600 mt-2">View all transportation trips and dispatch records</p>
     </div>
     
     <!-- Statistics Cards -->
@@ -194,7 +219,7 @@ $page_title = 'Transportation Log';
     <div class="bg-white rounded-xl shadow-lg p-6">
       <div class="flex justify-between items-center mb-6">
         <h3 class="text-xl font-bold text-gray-900">
-          <i class="fas fa-list text-blue-600 mr-2"></i>Trip Records (<?= $result->num_rows ?>)
+          <i class="fas fa-list text-blue-600 mr-2"></i>Trip Records (<?= $result ? $result->num_rows : 0 ?>)
         </h3>
         <button onclick="window.print()" class="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
           <i class="fas fa-print mr-2"></i>Print Log

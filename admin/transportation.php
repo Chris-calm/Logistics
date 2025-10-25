@@ -61,6 +61,31 @@ $displayTrips = array_filter($trips, function($trip) {
     return in_array($trip['status'], ['ongoing', 'scheduled']);
 });
 
+// Fetch user reservations
+$reservations_sql = "SELECT r.*, 
+                     u.username, u.email,
+                     v.model, v.type, v.plate_no,
+                     d.name as driver_name
+                     FROM reservations r
+                     LEFT JOIN users u ON r.user_id = u.id
+                     LEFT JOIN vehicles v ON r.vehicle_id = v.vehicle_id
+                     LEFT JOIN drivers d ON r.driver_id = d.driver_id
+                     ORDER BY 
+                       CASE r.status
+                         WHEN 'pending' THEN 1
+                         WHEN 'approved' THEN 2
+                         WHEN 'completed' THEN 3
+                         WHEN 'cancelled' THEN 4
+                       END,
+                       r.reservation_date DESC, r.reservation_time DESC";
+$reservations_result = $conn->query($reservations_sql);
+$reservations = [];
+if ($reservations_result && $reservations_result->num_rows > 0) {
+    while ($row = $reservations_result->fetch_assoc()) {
+        $reservations[] = $row;
+    }
+}
+
 // Get unique vehicle types for filter
 $vehicle_types_sql = "SELECT DISTINCT v.type FROM vehicles v 
                       JOIN drivers d ON v.vehicle_id = d.vehicle_id 
@@ -670,6 +695,109 @@ $page_title = 'Transportation Management';
             <a href="Fleet&Dispatch.php" class="mt-4 inline-block px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
               <i class="fas fa-plus-circle mr-2"></i>Add Your First Trip
             </a>
+          </div>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <!-- User Reservations Section -->
+    <div class="bg-white rounded-xl shadow-lg p-6 mt-6">
+      <h3 class="text-xl font-bold text-gray-900 mb-4">
+        <i class="fas fa-calendar-check text-primary-600 mr-2"></i>User Reservations (<?= count($reservations) ?>)
+      </h3>
+      <div class="overflow-x-auto">
+        <?php if (count($reservations) > 0): ?>
+          <table class="w-full">
+            <thead class="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">ID</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">User</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pickup</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Destination</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date & Time</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Passengers</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Driver</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Vehicle</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+              <?php foreach ($reservations as $reservation): ?>
+                <tr class="hover:bg-gray-50 transition-colors">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">#<?= $reservation['reservation_id'] ?></td>
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
+                    <div class="font-medium"><?= htmlspecialchars($reservation['username']) ?></div>
+                    <div class="text-xs text-gray-400"><?= htmlspecialchars($reservation['email']) ?></div>
+                  </td>
+                  <td class="px-4 py-3 text-sm text-gray-600">
+                    <i class="fas fa-map-marker-alt text-red-500 mr-1"></i>
+                    <?= htmlspecialchars($reservation['pickup_location']) ?>
+                  </td>
+                  <td class="px-4 py-3 text-sm text-gray-600">
+                    <i class="fas fa-location-dot text-blue-500 mr-1"></i>
+                    <?= htmlspecialchars($reservation['destination']) ?>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
+                    <div><?= date('M d, Y', strtotime($reservation['reservation_date'])) ?></div>
+                    <div class="text-xs text-gray-400"><?= date('g:i A', strtotime($reservation['reservation_time'])) ?></div>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600 text-center">
+                    <i class="fas fa-users text-purple-500 mr-1"></i><?= $reservation['passengers'] ?>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
+                    <?php if (!empty($reservation['driver_name'])): ?>
+                      <i class="fas fa-user-tie text-green-500 mr-1"></i><?= htmlspecialchars($reservation['driver_name']) ?>
+                    <?php else: ?>
+                      <span class="text-gray-400 text-xs">Not assigned</span>
+                    <?php endif; ?>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
+                    <?php if (!empty($reservation['model'])): ?>
+                      <div><i class="fas fa-truck text-orange-500 mr-1"></i><?= htmlspecialchars($reservation['model']) ?></div>
+                      <div class="text-xs text-gray-400"><?= htmlspecialchars($reservation['plate_no']) ?></div>
+                    <?php else: ?>
+                      <span class="text-gray-400 text-xs">Not assigned</span>
+                    <?php endif; ?>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <?php
+                    $status_config = [
+                      'pending' => ['bg' => 'bg-yellow-100', 'text' => 'text-yellow-800', 'icon' => 'fa-clock'],
+                      'approved' => ['bg' => 'bg-green-100', 'text' => 'text-green-800', 'icon' => 'fa-check-circle'],
+                      'completed' => ['bg' => 'bg-blue-100', 'text' => 'text-blue-800', 'icon' => 'fa-flag-checkered'],
+                      'cancelled' => ['bg' => 'bg-red-100', 'text' => 'text-red-800', 'icon' => 'fa-times-circle']
+                    ];
+                    $config = $status_config[$reservation['status']] ?? ['bg' => 'bg-gray-100', 'text' => 'text-gray-800', 'icon' => 'fa-question'];
+                    ?>
+                    <span class="px-2 py-1 <?= $config['bg'] ?> <?= $config['text'] ?> rounded-full text-xs font-semibold">
+                      <i class="fas <?= $config['icon'] ?> mr-1"></i><?= ucfirst($reservation['status']) ?>
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap text-sm font-medium space-x-2">
+                    <?php if ($reservation['status'] === 'pending'): ?>
+                      <button onclick="approveReservation(<?= $reservation['reservation_id'] ?>)" 
+                              class="text-green-600 hover:text-green-900 transition-colors" title="Approve">
+                        <i class="fas fa-check-circle"></i>
+                      </button>
+                      <button onclick="rejectReservation(<?= $reservation['reservation_id'] ?>)" 
+                              class="text-red-600 hover:text-red-900 transition-colors" title="Reject">
+                        <i class="fas fa-times-circle"></i>
+                      </button>
+                    <?php endif; ?>
+                    <button onclick="viewReservationDetails(<?= htmlspecialchars(json_encode($reservation)) ?>)" 
+                            class="text-blue-600 hover:text-blue-900 transition-colors" title="View Details">
+                      <i class="fas fa-eye"></i>
+                    </button>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        <?php else: ?>
+          <div class="text-center py-12">
+            <i class="fas fa-inbox text-6xl text-gray-300 mb-4"></i>
+            <p class="text-gray-500 text-lg">No reservations found.</p>
           </div>
         <?php endif; ?>
       </div>
@@ -1362,6 +1490,55 @@ $page_title = 'Transportation Management';
     }, 3000);
     <?php endif; ?>
   });
+
+  // Reservation Management Functions
+  function approveReservation(reservationId) {
+    if (confirm('Are you sure you want to approve this reservation?')) {
+      window.location.href = `transportation_crud.php?action=approve_reservation&id=${reservationId}`;
+    }
+  }
+
+  function rejectReservation(reservationId) {
+    if (confirm('Are you sure you want to reject this reservation?')) {
+      window.location.href = `transportation_crud.php?action=reject_reservation&id=${reservationId}`;
+    }
+  }
+
+  function viewReservationDetails(reservation) {
+    const details = `
+      <div style="padding: 20px;">
+        <h3 style="margin-bottom: 15px; color: #1f2937; font-size: 18px; font-weight: bold;">Reservation Details</h3>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+          <div><strong>ID:</strong> #${reservation.reservation_id}</div>
+          <div><strong>Status:</strong> ${reservation.status.toUpperCase()}</div>
+          <div><strong>User:</strong> ${reservation.username}</div>
+          <div><strong>Email:</strong> ${reservation.email}</div>
+          <div><strong>Pickup:</strong> ${reservation.pickup_location}</div>
+          <div><strong>Destination:</strong> ${reservation.destination}</div>
+          <div><strong>Date:</strong> ${new Date(reservation.reservation_date).toLocaleDateString()}</div>
+          <div><strong>Time:</strong> ${reservation.reservation_time}</div>
+          <div><strong>Passengers:</strong> ${reservation.passengers}</div>
+          <div><strong>Driver:</strong> ${reservation.driver_name || 'Not assigned'}</div>
+          <div><strong>Vehicle:</strong> ${reservation.model || 'Not assigned'}</div>
+          <div><strong>Plate No:</strong> ${reservation.plate_no || 'N/A'}</div>
+        </div>
+        ${reservation.notes ? `<div style="margin-top: 15px;"><strong>Notes:</strong><br>${reservation.notes}</div>` : ''}
+      </div>
+    `;
+    
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-center; z-index: 10000;';
+    modal.innerHTML = `
+      <div style="background: white; border-radius: 12px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);">
+        ${details}
+        <div style="padding: 0 20px 20px; text-align: right;">
+          <button onclick="this.closest('div[style*=fixed]').remove()" style="padding: 10px 20px; background: #6b7280; color: white; border: none; border-radius: 6px; cursor: pointer;">Close</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+  }
 
 </script>
 

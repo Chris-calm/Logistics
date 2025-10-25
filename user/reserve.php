@@ -25,7 +25,7 @@ $profile_pic = $_SESSION['profile_pic'] ?? 'default.png';
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $vehicle_id = $_POST['vehicle_id'];
+    $driver_id = !empty($_POST['driver_id']) ? $_POST['driver_id'] : null;
     $destination = trim($_POST['destination']);
     $pickup_location = trim($_POST['pickup_location']);
     $reservation_date = $_POST['reservation_date'];
@@ -33,11 +33,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $passengers = $_POST['passengers'];
     $notes = trim($_POST['notes']);
     
-    // Insert reservation
-    $sql = "INSERT INTO reservations (user_id, vehicle_id, destination, pickup_location, reservation_date, reservation_time, passengers, notes, status, created_at) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())";
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param("iisssis", $user_id, $vehicle_id, $destination, $pickup_location, $reservation_date, $reservation_time, $passengers, $notes);
+    // Check if driver_id column exists in reservations table
+    $check_column = $conn->query("SHOW COLUMNS FROM reservations LIKE 'driver_id'");
+    
+    if ($check_column && $check_column->num_rows > 0) {
+        // Insert reservation with driver_id only (vehicle will be assigned by admin)
+        $sql = "INSERT INTO reservations (user_id, driver_id, destination, pickup_location, reservation_date, reservation_time, passengers, notes, status, created_at) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())";
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param("iisssiis", $user_id, $driver_id, $destination, $pickup_location, $reservation_date, $reservation_time, $passengers, $notes);
+    } else {
+        // Insert reservation without driver_id (old schema - no vehicle_id either)
+        $sql = "INSERT INTO reservations (user_id, destination, pickup_location, reservation_date, reservation_time, passengers, notes, status, created_at) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', NOW())";
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param("isssiis", $user_id, $destination, $pickup_location, $reservation_date, $reservation_time, $passengers, $notes);
+    }
     
     if ($stmt->execute()) {
         $_SESSION['message'] = "Reservation submitted successfully! Waiting for approval.";
@@ -49,9 +60,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Get available vehicles
-$vehicles_sql = "SELECT vehicle_id, model, type, plate_no, capacity FROM vehicles WHERE maintenance_status = 'Good' ORDER BY type, model";
-$vehicles = $conn->query($vehicles_sql);
+// Check if employees table exists
+$check_employees_table = $conn->query("SHOW TABLES LIKE 'employees'");
+$has_employees_table = ($check_employees_table && $check_employees_table->num_rows > 0);
+
+// Get available drivers/employees
+if ($has_employees_table) {
+    // Get from employees table (drivers who are employees)
+    $drivers_sql = "SELECT employee_id as id, name, position, phone 
+                    FROM employees 
+                    WHERE status = 'active' AND (position LIKE '%driver%' OR position LIKE '%Driver%')
+                    ORDER BY name";
+} else {
+    // Fallback to drivers table
+    $drivers_sql = "SELECT driver_id as id, name, phone 
+                    FROM drivers 
+                    ORDER BY name";
+}
+$drivers = $conn->query($drivers_sql);
 
 $page_title = 'Reserve Transportation';
 ?>
@@ -85,21 +111,30 @@ $page_title = 'Reserve Transportation';
             <div class="bg-white rounded-xl shadow-lg p-8">
                 <form method="POST" action="" class="space-y-6">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <!-- Vehicle Selection -->
+                        <!-- Driver/Employee Selection -->
                         <div class="md:col-span-2">
                             <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                <i class="fas fa-truck text-primary-600"></i> Select Vehicle *
+                                <i class="fas fa-user-tie text-primary-600"></i> Preferred Driver (Optional)
                             </label>
-                            <select name="vehicle_id" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all">
-                                <option value="">-- Choose a vehicle --</option>
-                                <?php while ($vehicle = $vehicles->fetch_assoc()): ?>
-                                    <option value="<?= $vehicle['vehicle_id'] ?>">
-                                        <?= htmlspecialchars($vehicle['model']) ?> (<?= htmlspecialchars($vehicle['type']) ?>) - 
-                                        <?= htmlspecialchars($vehicle['plate_no']) ?> - 
-                                        Capacity: <?= $vehicle['capacity'] ?> passengers
-                                    </option>
-                                <?php endwhile; ?>
+                            <select name="driver_id" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all">
+                                <option value="">-- Any available driver --</option>
+                                <?php if ($drivers && $drivers->num_rows > 0): ?>
+                                    <?php while ($driver = $drivers->fetch_assoc()): ?>
+                                        <option value="<?= $driver['id'] ?>">
+                                            <?= htmlspecialchars($driver['name']) ?>
+                                            <?php if (isset($driver['position'])): ?>
+                                                - <?= htmlspecialchars($driver['position']) ?>
+                                            <?php endif; ?>
+                                            <?php if (!empty($driver['phone'])): ?>
+                                                (<?= htmlspecialchars($driver['phone']) ?>)
+                                            <?php endif; ?>
+                                        </option>
+                                    <?php endwhile; ?>
+                                <?php else: ?>
+                                    <option value="" disabled>No drivers available</option>
+                                <?php endif; ?>
                             </select>
+                            <p class="text-xs text-gray-500 mt-1">Leave blank to let us assign the best available driver</p>
                         </div>
 
                         <!-- Pickup Location -->
@@ -179,6 +214,8 @@ $page_title = 'Reserve Transportation';
                         <h4 class="font-semibold text-blue-900 mb-1">Reservation Information</h4>
                         <ul class="text-sm text-blue-800 space-y-1">
                             <li>• Your reservation will be reviewed by our team</li>
+                            <li>• A suitable vehicle will be assigned based on your requirements</li>
+                            <li>• You can request a preferred driver or we'll assign the best available</li>
                             <li>• You will receive a notification once approved</li>
                             <li>• Please arrive at the pickup location 10 minutes early</li>
                             <li>• For urgent requests, please contact us directly</li>

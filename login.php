@@ -248,10 +248,7 @@ if (isset($_POST['login'])) {
                 </button>
                 
                 <!-- Sign Up Link -->
-                <p class="text-center text-gray-600">
-                    Don't have an account? 
-                    <a href="SignUp.php" class="text-purple-600 hover:text-purple-700 font-bold">Sign Up</a>
-                </p>
+       
             </form>
             
             <!-- Divider -->

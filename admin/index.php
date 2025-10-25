@@ -18,20 +18,78 @@ if ($conn->connect_error) {
   die("Connection failed: " . $conn->connect_error);
 }
 
-// Query on Boxes
-$incomeQuery = "SELECT SUM(amount) AS total_income FROM income_table";
-$expenseQuery = "SELECT SUM(amount) AS total_expense FROM expense_table";
-$reportQuery = "SELECT COUNT(*) AS total_reports FROM reports_table";
-$trafficQuery = "SELECT SUM(visits) AS total_traffic FROM traffic_table";
-$completedTripsQuery = "SELECT COUNT(*) AS total_completed_trips FROM trips WHERE status='completed'";
-$vehiclesQuery = "SELECT COUNT(*) AS total_vehicles FROM vehicles";
+// Real Queries from Admin Files
+// Trips Statistics (from Fleet&Dispatch.php)
+$tripsQuery = "SELECT 
+    COUNT(*) as total_trips,
+    SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) as completed_trips,
+    SUM(CASE WHEN status='ongoing' THEN 1 ELSE 0 END) as ongoing_trips,
+    SUM(CASE WHEN status='scheduled' THEN 1 ELSE 0 END) as scheduled_trips,
+    SUM(distance_km) as total_distance,
+    SUM(fuel_used) as total_fuel
+    FROM trips";
+$tripsData = $conn->query($tripsQuery)->fetch_assoc();
+$totalTrips = $tripsData['total_trips'] ?? 0;
+$completedTrips = $tripsData['completed_trips'] ?? 0;
+$ongoingTrips = $tripsData['ongoing_trips'] ?? 0;
+$scheduledTrips = $tripsData['scheduled_trips'] ?? 0;
+$totalDistance = $tripsData['total_distance'] ?? 0;
+$totalFuel = $tripsData['total_fuel'] ?? 0;
 
-$income = $conn->query($incomeQuery)->fetch_assoc()['total_income'] ?? 0;
-$expenses = $conn->query($expenseQuery)->fetch_assoc()['total_expense'] ?? 0;
-$reports = $conn->query($reportQuery)->fetch_assoc()['total_reports'] ?? 0;
-$traffic = $conn->query($trafficQuery)->fetch_assoc()['total_traffic'] ?? 0;
-$completedTrips = $conn->query($completedTripsQuery)->fetch_assoc()['total_completed_trips'] ?? 0;
-$totalVehicles = $conn->query($vehiclesQuery)->fetch_assoc()['total_vehicles'] ?? 0;
+// Vehicles Statistics (from vehicles.php)
+$vehiclesQuery = "SELECT 
+    COUNT(*) as total_vehicles,
+    SUM(CASE WHEN maintenance_status='Good' THEN 1 ELSE 0 END) as good_condition,
+    SUM(CASE WHEN maintenance_status='Needs Maintenance' THEN 1 ELSE 0 END) as needs_maintenance
+    FROM vehicles";
+$vehiclesData = $conn->query($vehiclesQuery)->fetch_assoc();
+$totalVehicles = $vehiclesData['total_vehicles'] ?? 0;
+$goodVehicles = $vehiclesData['good_condition'] ?? 0;
+$maintenanceVehicles = $vehiclesData['needs_maintenance'] ?? 0;
+
+// Drivers/Employees Statistics (from drivers.php / employees.php)
+$driversQuery = "SELECT COUNT(*) as total_drivers FROM drivers";
+$driversData = $conn->query($driversQuery)->fetch_assoc();
+$totalDrivers = $driversData['total_drivers'] ?? 0;
+
+// Check if employees table exists
+$check_employees = $conn->query("SHOW TABLES LIKE 'employees'");
+if ($check_employees && $check_employees->num_rows > 0) {
+    $employeesQuery = "SELECT 
+        COUNT(*) as total_employees,
+        SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) as active_employees
+        FROM employees";
+    $employeesData = $conn->query($employeesQuery)->fetch_assoc();
+    $totalEmployees = $employeesData['total_employees'] ?? 0;
+    $activeEmployees = $employeesData['active_employees'] ?? 0;
+} else {
+    $totalEmployees = 0;
+    $activeEmployees = 0;
+}
+
+// Reservations Statistics (from transportation.php)
+$reservationsQuery = "SELECT 
+    COUNT(*) as total_reservations,
+    SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) as pending_reservations,
+    SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) as approved_reservations,
+    SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) as completed_reservations
+    FROM reservations";
+$reservationsData = $conn->query($reservationsQuery)->fetch_assoc();
+$totalReservations = $reservationsData['total_reservations'] ?? 0;
+$pendingReservations = $reservationsData['pending_reservations'] ?? 0;
+$approvedReservations = $reservationsData['approved_reservations'] ?? 0;
+$completedReservations = $reservationsData['completed_reservations'] ?? 0;
+
+// Users Statistics
+$usersQuery = "SELECT 
+    COUNT(*) as total_users,
+    SUM(CASE WHEN role='user' THEN 1 ELSE 0 END) as regular_users,
+    SUM(CASE WHEN role='employee' THEN 1 ELSE 0 END) as employee_users
+    FROM users";
+$usersData = $conn->query($usersQuery)->fetch_assoc();
+$totalUsers = $usersData['total_users'] ?? 0;
+$regularUsers = $usersData['regular_users'] ?? 0;
+$employeeUsers = $usersData['employee_users'] ?? 0;
 
 $profile_pic = !empty($_SESSION['profile_pic']) ? 'uploads/' . htmlspecialchars($_SESSION['profile_pic']) : 'img/default-profile.jpg';
 $page_title = 'Dashboard';
@@ -54,50 +112,50 @@ $conn->close();
 
         <!-- Stats Grid -->
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-            <!-- Income Card -->
+            <!-- Total Trips Card -->
             <div class="bg-gradient-to-br from-green-500 to-green-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-transform">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-green-100 text-sm font-medium mb-1">Total Income</p>
-                        <h3 class="text-3xl font-bold">₱<?= number_format($income, 2) ?></h3>
+                        <p class="text-green-100 text-sm font-medium mb-1">Total Trips</p>
+                        <h3 class="text-3xl font-bold"><?= $totalTrips ?></h3>
                         <p class="text-green-100 text-xs mt-2">
-                            <i class="fas fa-arrow-up"></i> +12.5% from last month
+                            <i class="fas fa-check-circle"></i> <?= $completedTrips ?> completed
                         </p>
                     </div>
                     <div class="bg-white bg-opacity-20 rounded-full p-4">
-                        <i class="fas fa-peso-sign text-4xl"></i>
+                        <i class="fas fa-route text-4xl"></i>
                     </div>
                 </div>
             </div>
 
-            <!-- Expenses Card -->
-            <div class="bg-gradient-to-br from-red-500 to-red-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-transform">
+            <!-- Pending Reservations Card -->
+            <div class="bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-transform">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-red-100 text-sm font-medium mb-1">Total Expenses</p>
-                        <h3 class="text-3xl font-bold">₱<?= number_format($expenses, 2) ?></h3>
-                        <p class="text-red-100 text-xs mt-2">
-                            <i class="fas fa-arrow-down"></i> -5.2% from last month
+                        <p class="text-yellow-100 text-sm font-medium mb-1">Pending Reservations</p>
+                        <h3 class="text-3xl font-bold"><?= $pendingReservations ?></h3>
+                        <p class="text-yellow-100 text-xs mt-2">
+                            <i class="fas fa-clock"></i> Awaiting approval
                         </p>
                     </div>
                     <div class="bg-white bg-opacity-20 rounded-full p-4">
-                        <i class="fas fa-receipt text-4xl"></i>
+                        <i class="fas fa-calendar-check text-4xl"></i>
                     </div>
                 </div>
             </div>
 
-            <!-- Completed Trips Card -->
+            <!-- Active Drivers Card -->
             <div class="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-transform">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-blue-100 text-sm font-medium mb-1">Completed Trips</p>
-                        <h3 class="text-3xl font-bold"><?= $completedTrips ?></h3>
+                        <p class="text-blue-100 text-sm font-medium mb-1">Total Drivers</p>
+                        <h3 class="text-3xl font-bold"><?= $totalDrivers ?></h3>
                         <p class="text-blue-100 text-xs mt-2">
-                            <i class="fas fa-check-circle"></i> Successfully finished
+                            <i class="fas fa-user-tie"></i> Available drivers
                         </p>
                     </div>
                     <div class="bg-white bg-opacity-20 rounded-full p-4">
-                        <i class="fas fa-route text-3xl"></i>
+                        <i class="fas fa-id-card text-3xl"></i>
                     </div>
                 </div>
             </div>
@@ -118,34 +176,34 @@ $conn->close();
                 </div>
             </div>
 
-            <!-- Reports Card -->
+            <!-- Total Users Card -->
             <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-transform">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-orange-100 text-sm font-medium mb-1">Total Reports</p>
-                        <h3 class="text-3xl font-bold"><?= $reports ?></h3>
+                        <p class="text-orange-100 text-sm font-medium mb-1">Total Users</p>
+                        <h3 class="text-3xl font-bold"><?= $totalUsers ?></h3>
                         <p class="text-orange-100 text-xs mt-2">
-                            <i class="fas fa-file-alt"></i> Generated reports
+                            <i class="fas fa-users"></i> <?= $regularUsers ?> regular users
                         </p>
                     </div>
                     <div class="bg-white bg-opacity-20 rounded-full p-4">
-                        <i class="fas fa-chart-bar text-3xl"></i>
+                        <i class="fas fa-users text-3xl"></i>
                     </div>
                 </div>
             </div>
 
-            <!-- Traffic Card -->
+            <!-- Total Reservations Card -->
             <div class="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-transform">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-indigo-100 text-sm font-medium mb-1">Total Traffic</p>
-                        <h3 class="text-3xl font-bold"><?= number_format($traffic) ?></h3>
+                        <p class="text-indigo-100 text-sm font-medium mb-1">Total Reservations</p>
+                        <h3 class="text-3xl font-bold"><?= $totalReservations ?></h3>
                         <p class="text-indigo-100 text-xs mt-2">
-                            <i class="fas fa-eye"></i> Page visits
+                            <i class="fas fa-calendar-alt"></i> <?= $approvedReservations ?> approved
                         </p>
                     </div>
                     <div class="bg-white bg-opacity-20 rounded-full p-4">
-                        <i class="fas fa-chart-line text-3xl"></i>
+                        <i class="fas fa-clipboard-list text-3xl"></i>
                     </div>
                 </div>
             </div>
@@ -153,23 +211,29 @@ $conn->close();
 
         <!-- Charts Section -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-            <!-- Pie Chart -->
+            <!-- Trip Status Chart -->
             <div class="bg-white rounded-xl shadow-lg p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-4">Financial Overview</h3>
-                <canvas id="myPieChart" class="max-h-80"></canvas>
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                    <i class="fas fa-route text-primary-600 mr-2"></i>Trip Status Overview
+                </h3>
+                <canvas id="tripStatusChart" class="max-h-80"></canvas>
             </div>
 
-            <!-- Line Chart -->
+            <!-- Reservations Status Chart -->
             <div class="bg-white rounded-xl shadow-lg p-6">
-                <h3 class="text-lg font-semibold text-gray-900 mb-4">User Growth Trend</h3>
-                <canvas id="lineChart" class="max-h-80"></canvas>
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                    <i class="fas fa-calendar-check text-primary-600 mr-2"></i>Reservations Status
+                </h3>
+                <canvas id="reservationsChart" class="max-h-80"></canvas>
             </div>
         </div>
 
-        <!-- Bar Chart -->
+        <!-- Vehicle & Driver Stats -->
         <div class="bg-white rounded-xl shadow-lg p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">Order Approval Status</h3>
-            <canvas id="recentOrdersBarChart" class="max-h-96"></canvas>
+            <h3 class="text-lg font-semibold text-gray-900 mb-4">
+                <i class="fas fa-chart-bar text-primary-600 mr-2"></i>Fleet & Personnel Overview
+            </h3>
+            <canvas id="fleetChart" class="max-h-96"></canvas>
         </div>
     </div>
 </main>
@@ -178,21 +242,30 @@ $conn->close();
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <script>
-  // PHP values into JavaScript
-  const income   = <?= (int)$income ?>;
-  const expenses = <?= (int)$expenses ?>;
-  const reports  = <?= (int)$reports ?>;
-  const traffic  = <?= (int)$traffic ?>;
+  // Real data from admin files
+  const completedTrips = <?= (int)$completedTrips ?>;
+  const ongoingTrips = <?= (int)$ongoingTrips ?>;
+  const scheduledTrips = <?= (int)$scheduledTrips ?>;
+  
+  const pendingReservations = <?= (int)$pendingReservations ?>;
+  const approvedReservations = <?= (int)$approvedReservations ?>;
+  const completedReservations = <?= (int)$completedReservations ?>;
+  
+  const totalVehicles = <?= (int)$totalVehicles ?>;
+  const goodVehicles = <?= (int)$goodVehicles ?>;
+  const maintenanceVehicles = <?= (int)$maintenanceVehicles ?>;
+  const totalDrivers = <?= (int)$totalDrivers ?>;
+  const totalEmployees = <?= (int)$totalEmployees ?>;
 
-  // Pie Chart
-  const pieCtx = document.getElementById('myPieChart').getContext('2d');
-  new Chart(pieCtx, {
-    type: 'pie',
+  // Trip Status Pie Chart
+  const tripStatusCtx = document.getElementById('tripStatusChart').getContext('2d');
+  new Chart(tripStatusCtx, {
+    type: 'doughnut',
     data: {
-      labels: ['Expenses', 'Reports', 'Income', 'Traffic'],
+      labels: ['Completed', 'Ongoing', 'Scheduled'],
       datasets: [{
-        data: [expenses, reports, income, traffic],
-        backgroundColor: ['#ef4444', '#f59e0b', '#10b981', '#3b82f6'],
+        data: [completedTrips, ongoingTrips, scheduledTrips],
+        backgroundColor: ['#10b981', '#3b82f6', '#f59e0b'],
         borderColor: '#fff',
         borderWidth: 2
       }]
@@ -201,59 +274,51 @@ $conn->close();
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom' }
+        legend: { position: 'bottom' },
+        title: {
+          display: true,
+          text: `Total Trips: ${completedTrips + ongoingTrips + scheduledTrips}`
+        }
       }
     }
   });
 
-  // Line Chart
-  const lineCtx = document.getElementById('lineChart');
-  new Chart(lineCtx, {
-    type: 'line',
+  // Reservations Status Pie Chart
+  const reservationsCtx = document.getElementById('reservationsChart').getContext('2d');
+  new Chart(reservationsCtx, {
+    type: 'doughnut',
     data: {
-      labels: ['January', 'February', 'March', 'April', 'May', 'June'],
-      datasets: [
-        {
-          label: 'Admin Quantity',
-          data: [10, 12, 11, 15, 14, 16],
-          borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59, 130, 246, 0.1)',
-          tension: 0.4
-        },
-        {
-          label: 'Employee Quantity',
-          data: [50, 55, 60, 58, 65, 70],
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16, 185, 129, 0.1)',
-          tension: 0.4
-        }
-      ]
+      labels: ['Pending', 'Approved', 'Completed'],
+      datasets: [{
+        data: [pendingReservations, approvedReservations, completedReservations],
+        backgroundColor: ['#f59e0b', '#10b981', '#3b82f6'],
+        borderColor: '#fff',
+        borderWidth: 2
+      }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom' }
-      },
-      scales: {
-        y: {
-          beginAtZero: true,
-          title: { display: true, text: 'Quantity of Users' }
+        legend: { position: 'bottom' },
+        title: {
+          display: true,
+          text: `Total Reservations: ${pendingReservations + approvedReservations + completedReservations}`
         }
       }
     }
   });
 
-  // Bar Chart
-  const ordersCtx = document.getElementById('recentOrdersBarChart');
-  new Chart(ordersCtx, {
+  // Fleet & Personnel Bar Chart
+  const fleetCtx = document.getElementById('fleetChart');
+  new Chart(fleetCtx, {
     type: 'bar',
     data: {
-      labels: ['Pending Approval', 'Awaiting Review', 'On Hold', 'Recently Approved'],
+      labels: ['Total Vehicles', 'Good Condition', 'Needs Maintenance', 'Total Drivers', 'Total Employees'],
       datasets: [{
-        label: 'Number of Orders',
-        data: [25, 10, 5, 15],
-        backgroundColor: ['#f59e0b', '#3b82f6', '#ef4444', '#10b981'],
+        label: 'Count',
+        data: [totalVehicles, goodVehicles, maintenanceVehicles, totalDrivers, totalEmployees],
+        backgroundColor: ['#8b5cf6', '#10b981', '#ef4444', '#3b82f6', '#f59e0b'],
         borderRadius: 8
       }]
     },
@@ -266,7 +331,7 @@ $conn->close();
       scales: {
         y: {
           beginAtZero: true,
-          title: { display: true, text: 'Number of Orders' }
+          title: { display: true, text: 'Count' }
         }
       }
     }

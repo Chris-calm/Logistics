@@ -18,16 +18,53 @@ if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
 
+// Check if employees table exists
+$check_employees_table = $conn->query("SHOW TABLES LIKE 'employees'");
+$has_employees_table = ($check_employees_table && $check_employees_table->num_rows > 0);
+
+// Check if employee_id column exists in trips table
+$check_employee_column = $conn->query("SHOW COLUMNS FROM trips LIKE 'employee_id'");
+$has_employee_column = ($check_employee_column && $check_employee_column->num_rows > 0);
+
 // Fetch all trips with employee and vehicle information
-$sql = "SELECT t.*, u.username as employee_name, v.plate_no, v.model 
-        FROM trips t 
-        LEFT JOIN users u ON t.driver_id = u.id AND u.role = 'employee'
-        LEFT JOIN vehicles v ON t.vehicle_id = v.vehicle_id 
-        ORDER BY t.trip_date DESC, t.trip_time DESC";
+if ($has_employees_table && $has_employee_column) {
+    $sql = "SELECT t.*, 
+            COALESCE(e.name, d.name, u.username) as employee_name,
+            e.employee_id,
+            d.driver_id,
+            v.plate_no, v.model 
+            FROM trips t 
+            LEFT JOIN employees e ON t.employee_id = e.employee_id
+            LEFT JOIN drivers d ON t.driver_id = d.driver_id
+            LEFT JOIN users u ON t.driver_id = u.id AND u.role = 'employee'
+            LEFT JOIN vehicles v ON t.vehicle_id = v.vehicle_id 
+            ORDER BY t.trip_date DESC, t.trip_time DESC";
+} else {
+    // Fallback query without employees table
+    $sql = "SELECT t.*, 
+            COALESCE(d.name, u.username) as employee_name,
+            d.driver_id,
+            v.plate_no, v.model 
+            FROM trips t 
+            LEFT JOIN drivers d ON t.driver_id = d.driver_id
+            LEFT JOIN users u ON t.driver_id = u.id AND u.role = 'employee'
+            LEFT JOIN vehicles v ON t.vehicle_id = v.vehicle_id 
+            ORDER BY t.trip_date DESC, t.trip_time DESC";
+}
 $result = $conn->query($sql);
 
-// Fetch employees for dropdown (users with role='employee')
-$employees_sql = "SELECT id, username FROM users WHERE role = 'employee' ORDER BY username";
+// Fetch employees for dropdown - prioritize employees table, fallback to drivers
+if ($has_employees_table) {
+    $employees_sql = "SELECT employee_id as id, name as username, 'employee' as source 
+                      FROM employees WHERE status = 'active'
+                      UNION
+                      SELECT driver_id as id, name as username, 'driver' as source 
+                      FROM drivers WHERE driver_id NOT IN (SELECT driver_id FROM employees WHERE driver_id IS NOT NULL)
+                      ORDER BY username";
+} else {
+    // Fallback to drivers only
+    $employees_sql = "SELECT driver_id as id, name as username FROM drivers ORDER BY name";
+}
 $employees_result = $conn->query($employees_sql);
 
 // Fetch vehicles for dropdown

@@ -109,11 +109,19 @@ $page_title = 'My Reservations';
                                     </div>
                                     
                                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                        <?php if (!empty($reservation['model']) && $reservation['model'] !== 'N/A'): ?>
                                         <div>
                                             <p class="text-sm text-gray-500 mb-1"><i class="fas fa-truck text-primary-600 mr-2"></i>Vehicle</p>
-                                            <p class="font-semibold text-gray-900"><?= htmlspecialchars($reservation['model'] ?? 'N/A') ?> (<?= htmlspecialchars($reservation['type'] ?? 'N/A') ?>)</p>
-                                            <p class="text-sm text-gray-600"><?= htmlspecialchars($reservation['plate_no'] ?? 'N/A') ?></p>
+                                            <p class="font-semibold text-gray-900"><?= htmlspecialchars($reservation['model']) ?> (<?= htmlspecialchars($reservation['type']) ?>)</p>
+                                            <p class="text-sm text-gray-600"><?= htmlspecialchars($reservation['plate_no']) ?></p>
                                         </div>
+                                        <?php elseif ($reservation['status'] === 'pending'): ?>
+                                        <div>
+                                            <p class="text-sm text-gray-500 mb-1"><i class="fas fa-truck text-primary-600 mr-2"></i>Vehicle</p>
+                                            <p class="font-semibold text-yellow-600"><i class="fas fa-clock mr-1"></i>To be assigned</p>
+                                            <p class="text-xs text-gray-500">Vehicle will be assigned upon approval</p>
+                                        </div>
+                                        <?php endif; ?>
                                         <div>
                                             <p class="text-sm text-gray-500 mb-1"><i class="fas fa-calendar text-primary-600 mr-2"></i>Date & Time</p>
                                             <p class="font-semibold text-gray-900"><?= date('F d, Y', strtotime($reservation['reservation_date'])) ?></p>
