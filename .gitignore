@@ -1,0 +1,50 @@
+# Database Configuration (IMPORTANT: Never commit this!)
+config.php
+
+# Uploaded Files
+uploads/*
+!uploads/.gitkeep
+img/uploads/*
+
+# Logs
+*.log
+error_log
+debug.log
+
+# Operating System Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# IDE and Editor Files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# Temporary Files
+*.tmp
+*.bak
+*.cache
+*.old
+
+# Node modules (if using npm)
+node_modules/
+
+# Composer (if using PHP composer)
+vendor/
+
+# Environment files
+.env
+.env.local
+.env.*.local
